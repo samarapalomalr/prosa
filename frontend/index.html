@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prosa · converse em inglês com uma tutora de IA</title>
+  <meta name="description" content="Pratique inglês conversando por voz com uma tutora de IA: cenários reais, correção de cada frase explicada em português, teste de nível e revisão espaçada.">
+  <meta property="og:title" content="Prosa · converse em inglês com uma tutora de IA">
+  <meta property="og:description" content="Fale, erre e aprenda: cada frase volta corrigida, com a explicação em português.">
+  <meta property="og:image" content="/static/assets/og.png">
+  <meta name="theme-color" content="#14213D">
+  <link rel="icon" href="/static/assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <header class="top" id="top" hidden>
+    <a class="logo" href="#/inicio">Prosa<span>.</span></a>
+    <nav>
+      <a href="#/inicio" data-nav="inicio">Conversar</a>
+      <a href="#/revisar" data-nav="revisar">Revisar <b id="due" hidden></b></a>
+      <a href="#/progresso" data-nav="progresso">Progresso</a>
+      <a href="#/nivel" data-nav="nivel">Nível</a>
+    </nav>
+    <div class="who-am-i"><span id="me-level" class="chip"></span><span id="me-name"></span><button id="logout" class="link">Sair</button></div>
+  </header>
+  <main id="app" aria-live="polite"></main>
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
