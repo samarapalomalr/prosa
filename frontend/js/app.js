@@ -134,7 +134,7 @@ async function viewHome() {
       : "Antes de começar, vale fazer o teste de nível: a tutora ajusta o vocabulário e a velocidade a ele."),
     !state.user.level ? h("a.btn.primary", { href: "#/nivel" }, "Fazer o teste de nível (5 min)") : null,
     prog && prog.due ? h("a.due-banner", { href: "#/revisar" }, `Você tem ${prog.due} ${prog.due === 1 ? "item" : "itens"} para revisar hoje`) : null,
-    !canListen ? h("p.note", {}, "Seu navegador não reconhece voz. No Chrome ou no Edge dá para falar; aqui você conversa digitando.") : null
+    !canListen ? h("p.note", {}, "Seu navegador não dá acesso ao microfone. Aqui você conversa digitando.") : null
   );
   const grid = h("section.scenarios");
   for (const s of state.scenarios) {
@@ -160,6 +160,7 @@ async function viewConversation(id) {
   const conv = await api(`/conversas/${id}`);
   const level = conv.level || state.user.level || "B1";
   const sc = conv.scenario;
+  const say = (text) => speak(text, { rate: rateFor(level), voice: voiceOf(sc) });
   let goalsDone = new Set(conv.goals);
   let busy = false;
 
@@ -173,7 +174,7 @@ async function viewConversation(id) {
     h("h3", {}, "Metas"), goalList,
     h("h3", {}, "Frases úteis"),
     h("ul.phrases", {}, sc.phrases.map(([en, pt]) => h("li", {},
-      h("button.phrase", { onclick: () => { speak(en, { rate: rateFor(level) }); input.value = en.replace("…", " "); input.focus(); }, title: "Ouvir e usar" }, en),
+      h("button.phrase", { onclick: () => { say(en); input.value = en.replace("…", " "); input.focus(); }, title: "Ouvir e usar" }, en),
       h("span", {}, pt)))),
     h("label.toggle", {}, h("input", { type: "checkbox", checked: state.autoSpeak, onchange: (e) => (state.autoSpeak = e.target.checked) }), " Ler as respostas em voz alta")
   );
@@ -200,7 +201,7 @@ async function viewConversation(id) {
   }
   else {
     const first = conv.messages.filter((m) => m.role === "tutor").at(-1);
-    if (first && state.autoSpeak && conv.messages.length === 1) setTimeout(() => speak(first.text, { rate: rateFor(level) }), 300);
+    if (first && state.autoSpeak && conv.messages.length === 1) setTimeout(() => say(first.text), 300);
   }
 
   function addMessage(m, animate = true) {
@@ -215,7 +216,7 @@ async function viewConversation(id) {
         (m.vocab || []).length ? h("ul.vocab", {}, m.vocab.map((v) => h("li", {}, h("mark", {}, v.word), " ", v.meaning))) : null,
         pt,
         h("div.actions", {},
-          canSpeak ? h("button.link", { onclick: () => speak(m.text, { rate: rateFor(level) }) }, "Ouvir de novo") : null,
+          canSpeak ? h("button.link", { onclick: () => say(m.text) }, "Ouvir de novo") : null,
           h("button.link", { onclick: (e) => { pt.hidden = !pt.hidden; e.target.textContent = pt.hidden ? "Tradução" : "Esconder tradução"; } }, "Tradução"))
       );
       log.append(bubble);
@@ -250,7 +251,7 @@ async function viewConversation(id) {
       goalsDone = new Set(r.goals); paintGoals();
       status.textContent = goalsDone.size > before ? "Meta cumprida!" : r.fallback ? "A IA está sem cota agora; esta resposta veio do modo de treino." : "";
       if (goalsDone.size === 3 && before < 3) toast("Você cumpriu as três metas! Pode continuar ou terminar a conversa.");
-      if (state.autoSpeak) speak(r.reply, { rate: rateFor(level) });
+      if (state.autoSpeak) say(r.reply);
     } catch (e) {
       pending.remove(); input.value = text; status.textContent = ""; toast(e.message, 6000);
     } finally { busy = false; send.disabled = false; mic.disabled = false; input.focus(); }
@@ -259,14 +260,24 @@ async function viewConversation(id) {
   let listening = false;
   async function toggleMic() {
     if (listening) { stopListening(); return; }
-    listening = true; mic.classList.add("on"); status.textContent = "Ouvindo… fale em inglês";
+    listening = true; mic.classList.add("on");
     try {
-      const said = await listen({ onInterim: (t) => (input.value = t) });
+      const said = await listen({
+        onInterim: (t) => (input.value = t),
+        onState: (s) => {
+          const working = s === "transcrevendo";
+          mic.classList.toggle("on", !working); mic.disabled = working;
+          status.textContent = working ? "Transcrevendo…" : "Ouvindo… fale em inglês";
+        }
+      });
+      mic.disabled = false;
       mic.classList.remove("on"); listening = false; status.textContent = "";
       if (said) submit(said, true); else status.textContent = "Não ouvi nada. Tente de novo, mais perto do microfone.";
     } catch (e) {
-      mic.classList.remove("on"); listening = false;
-      status.textContent = e.message === "not-allowed" ? "Libere o microfone no cadeado da barra de endereço." : "Não consegui ouvir. Tente de novo ou digite.";
+      mic.classList.remove("on"); mic.disabled = false; listening = false;
+      status.textContent = e.message === "not-allowed" ? "Libere o microfone no cadeado da barra de endereço."
+        : e.message === "audio-capture" ? "Nenhum microfone encontrado. Conecte um ou digite."
+        : e.detail || "Não consegui ouvir. Tente de novo ou digite.";
     }
   }
 
@@ -276,7 +287,7 @@ async function viewConversation(id) {
   input.oninput = () => { input.style.height = "auto"; input.style.height = Math.min(140, input.scrollHeight) + "px"; };
   hintBtn.onclick = () => {
     hints.replaceChildren(h("p", {}, "Você pode dizer:"), ...lastSuggestions.map((s) =>
-      h("button.phrase", { onclick: () => { input.value = s; speak(s, { rate: rateFor(level) }); input.focus(); } }, s)));
+      h("button.phrase", { onclick: () => { input.value = s; say(s); input.focus(); } }, s)));
     hints.hidden = !hints.hidden || !lastSuggestions.length;
   };
   endBtn.onclick = async () => {
@@ -295,6 +306,12 @@ async function viewConversation(id) {
   app.append(h("section.conversation", {}, side,
     h("div.conv-main", {}, log, hints, composer, foot)));
   if (!conv.ended) input.focus();
+}
+
+// vozes do Kokoro que combinam com cada personagem
+function voiceOf(sc) {
+  const v = { aeroporto: "am_michael", restaurante: "af_bella", reuniao: "am_michael", hotel: "bm_george", networking: "am_michael", loja: "am_michael" };
+  return v[sc.id] || "af_heart";
 }
 
 function nameOf(sc) {

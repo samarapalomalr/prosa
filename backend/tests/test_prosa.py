@@ -184,3 +184,52 @@ def test_cenarios_bem_formados():
     for s in SCENARIOS:
         assert len(s["goals"]) == 3 == len(s["goal_hints"])
         assert set(s["opener"]) == {"A", "B", "C"} and len(s["script"]) >= 3 and len(s["phrases"]) == 3
+
+
+# ------------------------------------------------------------------ voz e transcrição
+class _Resp:
+    def __init__(self, data): self.data = data
+    def read(self): return self.data
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+
+
+def test_voz_usa_cache_e_manda_o_formato_da_funcao(monkeypatch):
+    from prosa import voice
+    voice._cache.clear()
+    pedidos = []
+    monkeypatch.setattr(voice.urllib.request, "urlopen", lambda r, timeout: pedidos.append(json.loads(r.data)) or _Resp(b"RIFFabc"))
+    assert voice.synth("Hello  there.", "af_heart") == voice.synth("Hello there.", "af_heart") == b"RIFFabc"
+    assert pedidos == [{"voz": "af_heart", "t": "Hello there."}]
+
+
+def test_voz_recusa_pedido_invalido_e_avisa_falha(monkeypatch):
+    from prosa import voice
+    voice._cache.clear()
+    def cai(*a, **k): raise voice.urllib.error.URLError("fora do ar")
+    monkeypatch.setattr(voice.urllib.request, "urlopen", cai)
+    for text, v in [("Hi.", "outra"), ("", "af_heart"), ("a" * 601, "af_heart"), ("Hi.", "af_heart")]:
+        with pytest.raises(voice.VoiceError):
+            voice.synth(text, v)
+
+
+def test_voz_limita_o_cache(monkeypatch):
+    from prosa import voice
+    voice._cache.clear()
+    monkeypatch.setattr(voice, "MAX_CACHE", 25)
+    monkeypatch.setattr(voice.urllib.request, "urlopen", lambda r, timeout: _Resp(b"RIFF123456"))
+    for i in range(5):
+        voice.synth(f"Line {i}.", "af_heart")
+    assert [k[1] for k in voice._cache] == ["Line 3.", "Line 4."]
+
+
+def test_transcricao_aceita_json_e_audio_sem_fala():
+    from types import SimpleNamespace as NS
+    from prosa.tutor import GeminiTutor
+    t = GeminiTutor.__new__(GeminiTutor)
+    t.model = "m"
+    t.types = NS(GenerateContentConfig=lambda **k: k, ThinkingConfig=lambda **k: k, Part=NS(from_bytes=lambda **k: k))
+    saidas = iter(['{"text": "I have 22 years"}', '{"text": ""}'])
+    t.client = NS(models=NS(generate_content=lambda **k: NS(text=next(saidas))))
+    assert t.transcribe(b"x", "audio/ogg") == "I have 22 years"
+    assert t.transcribe(b"x", "audio/ogg") == ""

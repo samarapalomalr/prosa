@@ -8,11 +8,12 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import auth, placement, service
+from . import auth, placement, service, voice
 from .db import DB
 from .scenarios import SCENARIOS, public
 from .tutor import get_tutor
@@ -106,6 +107,7 @@ def logout(request: Request, response: Response):
 
 @app.get("/api/eu")
 def me(user: dict = Depends(current_user)):
+    voice.wake()
     return user
 
 
@@ -146,6 +148,7 @@ class Turn(BaseModel):
 
 @app.post("/api/conversas")
 def start(body: Start, user: dict = Depends(current_user)):
+    voice.wake()
     return service.start(db(), user, body.scenario)
 
 
@@ -163,6 +166,47 @@ def turn(cid: int, body: Turn, request: Request, user: dict = Depends(current_us
 @app.post("/api/conversas/{cid}/fim")
 def end(cid: int, user: dict = Depends(current_user)):
     return service.end(db(), user, cid)
+
+
+# ------------------------------------------------------------------ voz
+class Speech(BaseModel):
+    text: str = Field(min_length=1, max_length=voice.MAX_TEXT)
+    voice: str = Field(default="af_heart", max_length=20)
+
+
+@app.post("/api/voz")
+def speech(body: Speech, request: Request, user: dict = Depends(current_user)):
+    limit(request, "voz", 40, 60)
+    try:
+        return Response(voice.synth(body.text, body.voice), media_type="audio/wav", headers={"Cache-Control": "no-store"})
+    except voice.VoiceError:
+        raise HTTPException(502, "A voz da tutora não respondeu.")
+
+
+AUDIO = {"audio/webm": "audio/webm", "audio/ogg": "audio/ogg", "audio/mp4": "audio/m4a"}
+MAX_AUDIO = 2 * 1024 * 1024
+
+
+@app.post("/api/transcrever")
+async def transcribe(request: Request, user: dict = Depends(current_user)):
+    limit(request, "ouvir", 15, 60)
+    limit(request, "ouvir-dia", 150, 86400)
+    mime = AUDIO.get(request.headers.get("content-type", "").split(";")[0].strip())
+    if not mime:
+        raise HTTPException(415, "Este navegador gravou num formato que o servidor não lê. Digite a frase.")
+    audio = bytearray()
+    async for chunk in request.stream():
+        audio += chunk
+        if len(audio) > MAX_AUDIO:
+            raise HTTPException(413, "A gravação ficou longa demais. Fale uma frase por vez.")
+    tutor = get_tutor()
+    if not hasattr(tutor, "transcribe"):
+        raise HTTPException(409, "Sem a IA ligada, neste navegador só dá para digitar. No Chrome dá para falar.")
+    try:
+        return {"text": await run_in_threadpool(tutor.transcribe, bytes(audio), mime)}
+    except Exception as e:
+        logging.getLogger("prosa").warning("transcrição falhou: %s", type(e).__name__)
+        raise HTTPException(500, "Não consegui transcrever agora. Tente de novo ou digite.")
 
 
 # ------------------------------------------------------------------ revisão e progresso
