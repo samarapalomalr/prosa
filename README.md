@@ -2,7 +2,7 @@
 
 Uma plataforma para praticar inglês conversando por voz com uma tutora de IA. Você escolhe uma situação real (entrevista de emprego, aeroporto, restaurante, reunião de trabalho), fala no microfone e a tutora responde em voz alta, no papel da outra pessoa. Cada frase sua volta corrigida no estilo caneta vermelha de professora, com a explicação em português.
 
-**Usar:** prosa-pearl.vercel.app
+**Usar:** https://prosa-pearl.vercel.app
 
 ![Prosa](frontend/assets/og.png)
 
