@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import auth, placement, service, voice
-from .db import DB
+from .db import DB, SemBanco
 from .scenarios import SCENARIOS, public
 from .tutor import get_tutor
 
@@ -68,6 +68,11 @@ async def service_error(_, exc: service.ServiceError):
 @app.exception_handler(auth.AuthError)
 async def auth_error(_, exc: auth.AuthError):
     return JSONResponse({"detail": str(exc)}, status_code=400)
+
+
+@app.exception_handler(SemBanco)
+async def no_database(_, exc: SemBanco):
+    return JSONResponse({"detail": str(exc)}, status_code=503)
 
 
 # ------------------------------------------------------------------ contas
@@ -233,7 +238,8 @@ def progress(user: dict = Depends(current_user)):
 
 
 # ------------------------------------------------------------------ site
-app.mount("/static", StaticFiles(directory=FRONT), name="static")
+if FRONT.exists():  # na Vercel, o site sai da CDN e não vem junto com a API
+    app.mount("/static", StaticFiles(directory=FRONT), name="static")
 
 
 @app.get("/")
@@ -243,5 +249,8 @@ def index():
 
 @app.on_event("startup")
 def warm():
-    db()
+    try:
+        db()
+    except Exception as e:  # a API sobe mesmo assim e explica o erro em cada pedido
+        logging.getLogger("prosa").warning("banco indisponível: %s", type(e).__name__)
     get_tutor()

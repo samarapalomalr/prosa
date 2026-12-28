@@ -1,0 +1,4 @@
+# Só o que a API usa na Vercel. No computador, use backend/requirements.txt
+fastapi>=0.115
+google-genai>=1.0
+psycopg[binary]>=3.2

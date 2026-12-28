@@ -45,11 +45,17 @@ CREATE INDEX IF NOT EXISTS ix_vocab_due ON vocab (user_id, due_at);
 """
 
 
+class SemBanco(RuntimeError):
+    pass
+
+
 class DB:
     def __init__(self, url: str | None = None):
         url = os.getenv("DATABASE_URL", "") if url is None else url
         self.pg = url.startswith(("postgres://", "postgresql://"))
         self.url = url
+        if not self.pg and os.getenv("VERCEL"):  # lá o disco não guarda nada
+            raise SemBanco("O site está sem banco de dados. Falta definir DATABASE_URL na Vercel.")
         if not self.pg:
             path = url[len("sqlite:///"):] if url.startswith("sqlite:///") else (url or str(DEFAULT_SQLITE))
             self.path = path
@@ -64,7 +70,8 @@ class DB:
         if self.pg:
             import psycopg
             from psycopg.rows import dict_row
-            return psycopg.connect(self.url, row_factory=dict_row, autocommit=True)
+            # sem comandos preparados: funciona também com o endereço "pooler" do Neon
+            return psycopg.connect(self.url, row_factory=dict_row, autocommit=True, connect_timeout=15, prepare_threshold=None)
         if self.path == ":memory:":
             if self._memory_conn is None:
                 self._memory_conn = sqlite3.connect(":memory:", check_same_thread=False, isolation_level=None)
@@ -103,6 +110,9 @@ class DB:
     def init(self):
         pk = "SERIAL PRIMARY KEY" if self.pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
         real = "DOUBLE PRECISION" if self.pg else "REAL"
+        if self.pg:  # tudo em uma ida ao banco: a função acorda mais rápido
+            self._conn().execute(SCHEMA.format(pk=pk, real=real))
+            return
         for stmt in SCHEMA.format(pk=pk, real=real).split(";"):
             if stmt.strip():
                 self._run(stmt)

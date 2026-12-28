@@ -48,7 +48,7 @@ Algumas decisões:
 
 - **A IA nunca derruba a conversa.** Se o Gemini falhar (cota, rede, resposta fora do formato), aquele turno é respondido pelo modo de treino, que segue o roteiro do cenário e corrige os erros mais comuns de brasileiros com regras ("I have 22 years", "depends of", "she go").
 - **A resposta do modelo é validada.** Tipos de erro, tamanhos e metas são normalizados antes de ir para o banco e para a tela.
-- **A voz neural vem de outro projeto.** O Kokoro não cabe na memória do plano gratuito do Render, então o servidor pede o áudio à função do [PointRead](https://github.com/samarapalomalr/pointread) na Vercel. A primeira frase toca enquanto a segunda é preparada, e as falas fixas dos cenários já estão gravadas em `frontend/assets/voz/`. Se a função falhar, entra a voz do navegador. `VOZ_URL` troca o endereço ou, vazia, desliga.
+- **A voz neural vem de outro projeto.** O Kokoro não cabe na memória do plano gratuito, então o servidor pede o áudio à função do [PointRead](https://github.com/samarapalomalr/pointread) na Vercel. A primeira frase toca enquanto a segunda é preparada, e as falas fixas dos cenários já estão gravadas em `frontend/assets/voz/`. Se a função falhar, entra a voz do navegador. `VOZ_URL` troca o endereço ou, vazia, desliga.
 - **Limites de uso** por pessoa (mensagens por dia) e por IP (tentativas de login), para proteger a cota gratuita.
 
 ## Testes
@@ -72,10 +72,12 @@ python -m prosa           # abra http://localhost:8002
 
 Sem `DATABASE_URL`, os dados ficam em `backend/data/prosa.db`.
 
-## Publicar (Render + Neon)
+## Publicar (Vercel + Neon)
 
-1. Crie um banco Postgres grátis no [Neon](https://neon.tech) e copie a connection string.
-2. No Render: **New → Blueprint**, escolha este repositório e preencha `GEMINI_API_KEY` e `DATABASE_URL`.
+1. Crie um banco Postgres gratuito no [Neon](https://neon.tech) e copie o endereço de conexão.
+2. Na Vercel, importe este repositório, escolha **Other** em *Application Preset* e defina `GEMINI_API_KEY` e `DATABASE_URL`. As tabelas são criadas sozinhas.
+
+O site sai direto da CDN e a API roda como função (`api/index.py`). O `Dockerfile` e o `render.yaml` também publicam no Render, mas lá o plano gratuito dorme depois de 15 minutos sem visitas e leva cerca de 1 minuto para acordar.
 
 ## Créditos
 
